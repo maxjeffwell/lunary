@@ -1,8 +1,9 @@
 name: Build and Push Docker Images
 
+# This fork's deployment was retired on 2026-12-30 (replaced by Arize Phoenix), so the
+# workflow no longer runs on push and no longer triggers a cluster deployment. It can still
+# be started by hand to build images.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -92,28 +93,3 @@ jobs:
             ${{ env[matrix.ghcr_env] }}:latest
           cache-from: type=registry,ref=${{ env[matrix.dockerhub_env] }}:buildcache
           cache-to: type=registry,ref=${{ env[matrix.dockerhub_env] }}:buildcache,mode=max
-
-  trigger-k8s-deploy:
-    runs-on: ubuntu-latest
-    needs: [prepare, build-and-push]
-    if: github.ref == 'refs/heads/main'
-    steps:
-      - name: Install Doppler CLI
-        uses: dopplerhq/cli-action@v3
-
-      - name: Get deploy PAT from Doppler
-        id: doppler
-        env:
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
-        run: |
-          deploy_pat_value=$(doppler secrets get GH_PAT_WORKFLOW_TRIGGER --plain)
-          echo "::add-mask::$deploy_pat_value"
-          echo "deploy_pat=$deploy_pat_value" >> $GITHUB_OUTPUT
-
-      - name: Trigger K8s deployment
-        uses: peter-evans/repository-dispatch@v3
-        with:
-          token: ${{ steps.doppler.outputs.deploy_pat }}
-          repository: maxjeffwell/devops-portfolio-manager
-          event-type: deploy-lunary
-          client-payload: '{"ref": "${{ github.ref }}", "sha": "${{ github.sha }}", "image_tag": "${{ needs.prepare.outputs.image-tag }}", "timestamp": "${{ needs.prepare.outputs.image-tag }}"}'
